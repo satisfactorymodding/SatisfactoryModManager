@@ -25,13 +25,20 @@ func (f *ficsitCLI) initLocalInstallationsMetadata() error {
 
 	for _, findErr := range findErrors {
 		slog.Info("failed to find installations", slog.Any("error", findErr))
+		var installErr common.InstallFindError
+		if errors.As(findErr, &installErr) {
+			if existing := f.findLocalInstallation(installErr.Path); existing != nil {
+				// Do not probe missing local games as remote servers at startup.
+				f.installationMetadata.Store(existing.Path, installationMetadata{State: InstallStateInvalid})
+			}
+		}
 	}
 
 	fallbackProfile := f.GetFallbackProfile()
 
 	createdNewInstalls := false
 	for _, install := range installs {
-		ficsitCliInstall := f.ficsitCli.Installations.GetInstallation(install.Path)
+		ficsitCliInstall := f.findLocalInstallation(install.Path)
 		if ficsitCliInstall == nil {
 			_, err := f.ficsitCli.Installations.AddInstallation(f.ficsitCli, install.Path, fallbackProfile)
 			if err != nil {
@@ -39,6 +46,8 @@ func (f *ficsitCLI) initLocalInstallationsMetadata() error {
 			}
 			createdNewInstalls = true
 		} else {
+			// Keep the persisted key, including its casing, for metadata and selection.
+			install.Path = ficsitCliInstall.Path
 			_, profileExists := f.ficsitCli.Profiles.Profiles[ficsitCliInstall.Profile]
 			if !profileExists {
 				ficsitCliInstall.Profile = fallbackProfile
