@@ -56,7 +56,8 @@ type settings struct {
 	FavoriteMods []string        `json:"favoriteMods,omitempty"`
 	ModFilters   SavedModFilters `json:"modFilters,omitempty"`
 
-	RemoteNames map[string]string `json:"remoteNames,omitempty"`
+	RemoteNames         map[string]string `json:"remoteNames,omitempty"`
+	ManualInstallations []string          `json:"manualInstallations,omitempty"`
 
 	QueueAutoStart      bool                `json:"queueAutoStart"`
 	IgnoredUpdates      map[string][]string `json:"ignoredUpdates,omitempty"`

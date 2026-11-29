@@ -2,6 +2,7 @@
   import { mdiAlert, mdiCheckCircle, mdiCloseCircle, mdiDownload, mdiFolderOpen, mdiHelp, mdiHelpCircle, mdiLoading, mdiMonitor, mdiPencil, mdiPlusCircle, mdiServer, mdiServerNetwork, mdiTrashCan, mdiUpload, mdiWeb } from '@mdi/js';
   import _ from 'lodash';
   import { siDiscord, siGithub } from 'simple-icons/icons';
+  import { onMount } from 'svelte';
 
   import LaunchButton from './LaunchButton.svelte';
   import Settings from './Settings.svelte';
@@ -21,22 +22,61 @@
     canModify,
     installs,
     installsMetadata,
+    isGameRunning,
     modsEnabled,
     profiles,
+    progress,
     selectedInstall,
     selectedProfile,
   } from '$lib/store/ficsitCLIStore';
-  import { error, siteURL } from '$lib/store/generalStore';
+  import { error, isLaunchingGame, siteURL } from '$lib/store/generalStore';
   import { queueAutoStart } from '$lib/store/settingsStore';
-  import { OpenExternal } from '$wailsjs/go/app/app';
-  import { ExportCurrentProfile } from '$wailsjs/go/ficsitcli/ficsitCLI';
+  import { OpenExternal, OpenFileDialog } from '$wailsjs/go/app/app';
+  import { AddLocalInstallation, ExportCurrentProfile } from '$wailsjs/go/ficsitcli/ficsitCLI';
   import { common, ficsitcli } from '$wailsjs/go/models';
-  import { BrowserOpenURL } from '$wailsjs/runtime/runtime';
+  import { BrowserOpenURL, Environment } from '$wailsjs/runtime/runtime';
   
   const modalStore = getModalStore();
 
   const selectedInstallPathInit = selectedInstall.isInit;
   const selectedProfileInit = selectedProfile.isInit;
+
+  let supportsManualInstallations = false;
+  let addingInstallation = false;
+  $: canAddInstallation = $selectedInstallPathInit && !$isGameRunning && !$progress && !$isLaunchingGame && $queuedMods.length === 0;
+
+  onMount(() => {
+    Environment().then((environment) => {
+      supportsManualInstallations = environment.platform === 'windows';
+    }).catch(console.error);
+  });
+
+  async function addGameInstallation() {
+    if (addingInstallation || !canAddInstallation) return;
+    addingInstallation = true;
+    try {
+      const executablePath = await OpenFileDialog({
+        title: 'Select Satisfactory Game Executable',
+        filters: [{
+          displayName: 'Satisfactory Game Executable',
+          pattern: 'FactoryGameSteam.exe;FactoryGameEGS.exe;FactoryGame.exe',
+        }],
+      });
+      if (!executablePath) return;
+      // A game or queued operation may have started while the dialog was open.
+      if (!canAddInstallation) {
+        $error = 'Finish the current operation before adding a game installation.';
+        return;
+      }
+      const installPath = await AddLocalInstallation(executablePath);
+      await selectedInstall.asyncSet(installPath);
+      $hasPendingProfileChange = false;
+    } catch (e) {
+      $error = e instanceof Error ? e.message : typeof e === 'string' ? e : 'Unknown error';
+    } finally {
+      addingInstallation = false;
+    }
+  }
 
   async function installSelectChanged({ detail: value }: CustomEvent<string>) {
     if (!value) {
@@ -240,6 +280,19 @@
             </button>
           </svelte:fragment>
         </Select>
+
+        {#if supportsManualInstallations}
+          <button
+            class="btn w-full bg-surface-200-700-token px-4 h-8 text-sm"
+            disabled={!canAddInstallation || addingInstallation}
+            on:click={addGameInstallation}
+          >
+            <Marquee class="flex-auto text-start">
+              <T defaultValue="Add Game Installation" keyName="left-bar.add-game-installation"/>
+            </Marquee>
+            <SvgIcon class="h-5 w-5" icon={addingInstallation ? mdiLoading : mdiFolderOpen}/>
+          </button>
+        {/if}
 
         <div class="flex w-full">
           <div class="btn-group bg-surface-200-700-token w-full text-xl">

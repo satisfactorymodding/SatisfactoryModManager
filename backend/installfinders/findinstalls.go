@@ -8,6 +8,7 @@ import (
 
 	"github.com/satisfactorymodding/SatisfactoryModManager/backend/installfinders/common"
 	"github.com/satisfactorymodding/SatisfactoryModManager/backend/installfinders/launchers"
+	"github.com/satisfactorymodding/SatisfactoryModManager/backend/settings"
 
 	_ "github.com/satisfactorymodding/SatisfactoryModManager/backend/installfinders/launchers/all" // register all launchers
 )
@@ -17,5 +18,7 @@ func FindInstallations() ([]*common.Installation, []error) {
 
 	slog.Debug("finding installations", slog.String("launchers", strings.Join(maps.Keys(registrations), ",")))
 
-	return common.FindAll(maps.Values(registrations)...)
+	installs, findErrors := common.FindAll(maps.Values(registrations)...)
+	installs, manualErrors := mergeManualInstallations(installs, settings.Settings.ManualInstallations)
+	return installs, append(findErrors, manualErrors...)
 }
