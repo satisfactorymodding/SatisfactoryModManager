@@ -127,17 +127,24 @@ func (s *serverPicker) TryPick(id string, pickPath string) (PickerResult, error)
 		return result, nil
 	}
 
-	var err error
-
-	result.IsValidInstall, err = isValidInstall(d.disk, pickPath)
-	if err != nil {
-		return PickerResult{}, fmt.Errorf("failed to check if valid install: %w", err)
+	validInstall, validationErr := isValidInstall(d.disk, pickPath)
+	if validationErr != nil && (d.isLocal || !errors.Is(validationErr, fs.ErrPermission)) {
+		return PickerResult{}, fmt.Errorf("failed to check if valid install: %w", validationErr)
 	}
 
 	entries, err := d.disk.ReadDir(pickPath)
 	if err != nil {
 		return PickerResult{}, fmt.Errorf("failed reading directory: %w", err)
 	}
+
+	// Some remote servers deny stat on absent files in a browsable directory.
+	// Keep the error if the listing actually contains an install executable.
+	if validationErr != nil && slices.ContainsFunc(entries, func(entry disk.Entry) bool {
+		return entry.Name() == factoryServerScript || entry.Name() == factoryServerExe
+	}) {
+		return PickerResult{}, fmt.Errorf("failed to check if valid install: %w", validationErr)
+	}
+	result.IsValidInstall = validInstall
 
 	var wg errgroup.Group
 	// We only read the channel after all items have been added,
@@ -190,11 +197,16 @@ func (s *serverPicker) TryPick(id string, pickPath string) (PickerResult, error)
 	return result, nil
 }
 
+const (
+	factoryServerScript = "FactoryServer.sh"
+	factoryServerExe    = "FactoryServer.exe"
+)
+
 func isValidInstall(d disk.Disk, path string) (bool, error) {
 	var exists bool
 	var err error
 
-	exists, err = d.Exists(filepath.Join(path, "FactoryServer.sh"))
+	exists, err = d.Exists(filepath.Join(path, factoryServerScript))
 	if !exists {
 		if err != nil {
 			return false, fmt.Errorf("failed reading FactoryServer.sh: %w", err)
@@ -203,7 +215,7 @@ func isValidInstall(d disk.Disk, path string) (bool, error) {
 		return true, nil
 	}
 
-	exists, err = d.Exists(filepath.Join(path, "FactoryServer.exe"))
+	exists, err = d.Exists(filepath.Join(path, factoryServerExe))
 	if !exists {
 		if err != nil {
 			return false, fmt.Errorf("failed reading FactoryServer.exe: %w", err)
