@@ -20,6 +20,9 @@ func WineLauncherPlatform(winePrefix string) Platform {
 }
 
 func (p winePlatform) ProcessPath(path string) string {
+	if path == "" {
+		return ""
+	}
 	return filepath.Join(p.winePrefix, "dosdevices", strings.ToLower(path[0:1])+strings.ReplaceAll(path[1:], "\\", "/"))
 }
 
@@ -53,7 +56,11 @@ func (p winePlatform) getRegCacheDir() (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("failed to load user.reg: %w", err)
 	}
-	return p.ProcessPath(userReg.Section(`Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Shell Folders`).Key("Local AppData").String()), nil
+	localAppData := userReg.Section(`Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Shell Folders`).Key("Local AppData").String()
+	if localAppData == "" {
+		return "", os.ErrNotExist
+	}
+	return p.ProcessPath(localAppData), nil
 }
 
 func (p winePlatform) getDefaultCacheDir() (string, error) {
