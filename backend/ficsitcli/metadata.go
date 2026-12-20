@@ -51,6 +51,23 @@ func (f *ficsitCLI) initLocalInstallationsMetadata() error {
 		})
 	}
 
+	// User-added local installations are persisted by ficsit-cli but are not returned by launcher finders.
+	// Revalidate them here before the remaining unknown installations are checked as remote servers.
+	for _, installation := range f.ficsitCli.Installations.Installations {
+		if metadata, ok := f.installationMetadata.Load(installation.Path); ok && metadata.State == InstallStateValid {
+			continue
+		}
+
+		info, err := localInstallationInfo(installation.Path)
+		if err != nil {
+			continue
+		}
+		f.installationMetadata.Store(installation.Path, installationMetadata{
+			State: InstallStateValid,
+			Info:  info,
+		})
+	}
+
 	if createdNewInstalls {
 		err := f.ficsitCli.Installations.Save()
 		if err != nil {

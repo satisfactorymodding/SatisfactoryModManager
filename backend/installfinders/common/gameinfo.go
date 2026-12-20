@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 type installType struct {
@@ -67,6 +68,11 @@ type GameVersionFile struct {
 }
 
 func GetGameInfo(path string, platform Platform) (InstallType, int, string, error) {
+	installType, version, savedPath, _, err := GetGameInfoWithBranch(path, platform)
+	return installType, version, savedPath, err
+}
+
+func GetGameInfoWithBranch(path string, platform Platform) (InstallType, int, string, GameBranch, error) {
 	for _, info := range gameInfo {
 		executablePath := filepath.Join(path, info.executable)
 		if _, err := os.Stat(executablePath); os.IsNotExist(err) {
@@ -82,17 +88,23 @@ func GetGameInfo(path string, platform Platform) (InstallType, int, string, erro
 
 		versionFile, err := os.ReadFile(versionFilePath)
 		if err != nil {
-			return InstallTypeWindowsClient, 0, "", fmt.Errorf("failed to read version file %s: %w", versionFilePath, err)
+			return InstallTypeWindowsClient, 0, "", "", fmt.Errorf("failed to read version file %s: %w", versionFilePath, err)
 		}
 
 		var versionData GameVersionFile
 		if err := json.Unmarshal(versionFile, &versionData); err != nil {
-			return InstallTypeWindowsClient, 0, "", fmt.Errorf("failed to parse version file %s: %w", versionFilePath, err)
+			return InstallTypeWindowsClient, 0, "", "", fmt.Errorf("failed to parse version file %s: %w", versionFilePath, err)
 		}
 
-		return info.installType, versionData.Changelist, getGameSavedDir(path, info.installType, platform), nil
+		branch := BranchStable
+		branchName := strings.ToLower(versionData.BranchName)
+		if strings.Contains(branchName, "experimental") || strings.Contains(branchName, "exp-") {
+			branch = BranchExperimental
+		}
+
+		return info.installType, versionData.Changelist, getGameSavedDir(path, info.installType, platform), branch, nil
 	}
-	return InstallTypeWindowsClient, 0, "", fmt.Errorf("failed to get game info")
+	return InstallTypeWindowsClient, 0, "", "", fmt.Errorf("failed to get game info")
 }
 
 func getGameSavedDir(gamePath string, install InstallType, platform Platform) string {

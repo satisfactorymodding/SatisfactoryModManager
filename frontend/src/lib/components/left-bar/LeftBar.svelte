@@ -21,15 +21,17 @@
     canModify,
     installs,
     installsMetadata,
+    isGameRunning,
     modsEnabled,
     profiles,
+    progress,
     selectedInstall,
     selectedProfile,
   } from '$lib/store/ficsitCLIStore';
   import { error, siteURL } from '$lib/store/generalStore';
   import { queueAutoStart } from '$lib/store/settingsStore';
-  import { OpenExternal } from '$wailsjs/go/app/app';
-  import { ExportCurrentProfile } from '$wailsjs/go/ficsitcli/ficsitCLI';
+  import { OpenDirectoryDialog, OpenExternal } from '$wailsjs/go/app/app';
+  import { AddLocalInstallation, ExportCurrentProfile } from '$wailsjs/go/ficsitcli/ficsitCLI';
   import { common, ficsitcli } from '$wailsjs/go/models';
   import { BrowserOpenURL } from '$wailsjs/runtime/runtime';
   
@@ -37,6 +39,32 @@
 
   const selectedInstallPathInit = selectedInstall.isInit;
   const selectedProfileInit = selectedProfile.isInit;
+
+  let addInstallDialogOpen = false;
+
+  async function addGameInstallation() {
+    if (addInstallDialogOpen) {
+      return;
+    }
+
+    addInstallDialogOpen = true;
+    try {
+      const path = await OpenDirectoryDialog({ title: 'Select Satisfactory installation folder' });
+      if (path) {
+        await AddLocalInstallation(path);
+      }
+    } catch (e) {
+      if (e instanceof Error) {
+        $error = e.message;
+      } else if (typeof e === 'string') {
+        $error = e;
+      } else {
+        $error = 'Unknown error';
+      }
+    } finally {
+      addInstallDialogOpen = false;
+    }
+  }
 
   async function installSelectChanged({ detail: value }: CustomEvent<string>) {
     if (!value) {
@@ -240,6 +268,20 @@
             </button>
           </svelte:fragment>
         </Select>
+
+        <button
+          class="btn w-full bg-surface-200-700-token px-4 h-8 text-sm"
+          disabled={addInstallDialogOpen || !!$progress || $isGameRunning}
+          on:click={addGameInstallation}
+        >
+          <Marquee class="flex-auto text-start">
+            <T defaultValue="Add game folder" keyName="left-bar.add-game-folder"/>
+          </Marquee>
+          <SvgIcon class="h-5 w-5 text-primary-600" icon={mdiPlusCircle}/>
+        </button>
+        <span class="px-2 text-xs text-surface-400">
+          <T defaultValue="Select your Satisfactory folder if it was not detected automatically." keyName="left-bar.add-game-folder-hint"/>
+        </span>
 
         <div class="flex w-full">
           <div class="btn-group bg-surface-200-700-token w-full text-xl">
